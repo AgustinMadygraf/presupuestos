@@ -1,0 +1,4 @@
+"""
+Presenters adapters.
+"""
+

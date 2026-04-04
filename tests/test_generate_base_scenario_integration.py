@@ -1,3 +1,7 @@
+"""
+Path: tests/test_generate_base_scenario_integration.py
+"""
+
 from __future__ import annotations
 
 import tempfile
@@ -53,13 +57,16 @@ class GenerateBaseScenarioIntegrationTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             output_path = Path(tmp_dir) / "escenario_base.json"
             repo.save_payload(output_path, initial_payload)
-            payload = generate_base_scenario(
+            result = generate_base_scenario(
                 PDF_PATH, output_path, extractor=extractor, repository=repo
             )
+            payload = repo.load_payload(output_path)
 
         productos_pv = payload["productos_pv"]
         null_keys = {key_of(item) for item in productos_pv if item.pv is None}
         self.assertEqual(EXPECTED_MISSING_KEYS, null_keys)
+        self.assertEqual(len(productos_pv), result.total_productos_pv)
+        self.assertEqual(len(EXPECTED_MISSING_KEYS), result.faltantes_pv)
 
     def test_extractor_expected_row_count(self) -> None:
         extractor = PdfPlumberPriceExtractor()

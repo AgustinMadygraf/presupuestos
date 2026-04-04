@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Dict, List, Protocol, TypedDict
 
 from src.entities.producto_pv import ProductoPV
+from src.use_cases.generate_base_scenario_result import GenerateBaseScenarioResult
 
 
 class ScenarioPayload(TypedDict):
@@ -29,4 +30,9 @@ class ScenarioRepositoryPort(Protocol):
         ...
 
     def save_payload(self, output_path: Path, payload: ScenarioPayload) -> None:
+        ...
+
+
+class GenerateBaseScenarioPresenterPort(Protocol):
+    def present(self, result: GenerateBaseScenarioResult) -> List[str]:
         ...

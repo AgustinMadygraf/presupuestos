@@ -25,13 +25,18 @@ def default_payload() -> ScenarioPayload:
 
 def normalize_loaded_payload(raw_payload: Dict[str, object]) -> ScenarioPayload:
     productos_pv_raw = raw_payload.get("productos_pv", [])
+    if not isinstance(productos_pv_raw, list):
+        raise ValueError("productos_pv invalido: debe ser una lista.")
     productos_pv = []
-    if isinstance(productos_pv_raw, list):
-        productos_pv = [
-            ProductoPV.from_raw(item)
-            for item in productos_pv_raw
-            if isinstance(item, dict)
-        ]
+    for index, item in enumerate(productos_pv_raw):
+        if not isinstance(item, dict):
+            raise ValueError(
+                f"productos_pv[{index}] invalido: se esperaba objeto y se recibio {type(item).__name__}."
+            )
+        try:
+            productos_pv.append(ProductoPV.from_raw(item))
+        except ValueError as exc:
+            raise ValueError(f"productos_pv[{index}] invalido: {exc}") from exc
 
     return {
         "metadata": cast(Dict[str, object], raw_payload.get("metadata", {})),

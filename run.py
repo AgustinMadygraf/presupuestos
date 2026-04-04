@@ -1,9 +1,12 @@
 from pathlib import Path
 import shutil
 
+from src.controllers.generate_base_scenario_controller import run_generate_base_scenario
 from src.infrastructure.json.scenario_json_repository import JsonScenarioRepository
 from src.infrastructure.pdfplumper.price_list_extractor import PdfPlumberPriceExtractor
-from src.use_cases.generate_base_scenario import generate_base_scenario
+from src.interface_adapters.presenters.console_generate_base_scenario_presenter import (
+    ConsoleGenerateBaseScenarioPresenter,
+)
 
 PDF_PATH = Path("data/ABRIL 2026 MADYPACK.pdf")
 OUTPUT_PATH = Path("data/escenario_base_original.json")
@@ -22,15 +25,15 @@ def ensure_output_template_exists() -> None:
 
 def main() -> None:
     ensure_output_template_exists()
-    payload = generate_base_scenario(
-        PDF_PATH,
-        OUTPUT_PATH,
+    lines = run_generate_base_scenario(
+        pdf_path=PDF_PATH,
+        output_path=OUTPUT_PATH,
         extractor=PdfPlumberPriceExtractor(),
         repository=JsonScenarioRepository(),
+        presenter=ConsoleGenerateBaseScenarioPresenter(),
     )
-    extracted_count = sum(1 for item in payload["productos_pv"] if item.pv is not None)
-    print(f"OK: {extracted_count} precios extraidos desde {PDF_PATH}")
-    print(f"OK: archivo actualizado -> {OUTPUT_PATH}")
+    for line in lines:
+        print(line)
 
 
 if __name__ == "__main__":

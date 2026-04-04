@@ -7,7 +7,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Iterable, List
 from src.entities.producto_pv import ProductoPV
-from src.use_cases.ports import PriceExtractorPort, ScenarioPayload, ScenarioRepositoryPort
+from src.use_cases.generate_base_scenario_result import GenerateBaseScenarioResult
+from src.use_cases.ports import PriceExtractorPort, ScenarioRepositoryPort
 
 MIN_PV_COVERAGE = 0.90
 
@@ -55,26 +56,40 @@ def generate_base_scenario(
     output_path: Path,
     extractor: PriceExtractorPort,
     repository: ScenarioRepositoryPort,
-) -> ScenarioPayload:
+) -> GenerateBaseScenarioResult:
     if not pdf_path.exists():
         raise FileNotFoundError(f"No existe el PDF: {pdf_path}")
 
-    extracted_pv = extractor.extract_pv_entries(pdf_path)
+    try:
+        extracted_pv = extractor.extract_pv_entries(pdf_path)
+        payload = repository.load_payload(output_path)
+    except ValueError as exc:
+        raise RuntimeError(f"Datos invalidos detectados en productos_pv: {exc}") from exc
+
     if not extracted_pv:
         raise RuntimeError("No se extrajeron filas de precios del PDF.")
 
-    payload = repository.load_payload(output_path)
     if len(payload["productos_pv"]) == 0:
         raise RuntimeError("Plantilla invalida: productos_pv esta vacio.")
 
     merged_productos_pv = merge_pv(payload["productos_pv"], extracted_pv)
     pv_coverage = compute_pv_coverage(merged_productos_pv)
+    total_productos_pv = len(merged_productos_pv)
+    completados_pv = sum(1 for item in merged_productos_pv if item.pv is not None)
+    faltantes_pv = total_productos_pv - completados_pv
+
     if pv_coverage < MIN_PV_COVERAGE:
-        null_count = sum(1 for item in merged_productos_pv if item.pv is None)
         raise RuntimeError(
             f"Cobertura pv insuficiente: {pv_coverage:.2%} < {MIN_PV_COVERAGE:.0%} "
-            f"(faltantes: {null_count}/{len(merged_productos_pv)})."
+            f"(faltantes: {faltantes_pv}/{total_productos_pv})."
         )
     payload["productos_pv"] = merged_productos_pv
     repository.save_payload(output_path, payload)
-    return payload
+    return GenerateBaseScenarioResult(
+        pdf_path=pdf_path,
+        output_path=output_path,
+        total_productos_pv=total_productos_pv,
+        completados_pv=completados_pv,
+        faltantes_pv=faltantes_pv,
+        pv_coverage=pv_coverage,
+    )
