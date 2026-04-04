@@ -1,3 +1,4 @@
 data/*.pdf
 data/escenario_base.json
 .venv/
+__pycache__/

@@ -108,16 +108,27 @@ def default_payload() -> Dict[str, object]:
 
 
 def dump_payload_with_compact_mix(payload: Dict[str, object]) -> str:
-    mix_json = json.dumps(
-        payload.get("productos_mix", []),
-        ensure_ascii=False,
-        separators=(",", ":"),
-    )
-    placeholder = "__PRODUCTOS_MIX_COMPACT__"
+    def compact_array(array_key: str, items: object) -> Tuple[str, str]:
+        lines = []
+        for item in items if isinstance(items, list) else []:
+            compact_item = json.dumps(item, ensure_ascii=False, separators=(",", ":"))
+            lines.append(f"    {compact_item}")
+        array_json = "[\n" + ",\n".join(lines) + "\n  ]" if lines else "[]"
+        placeholder = f"__{array_key.upper()}_COMPACT__"
+        return placeholder, array_json
+
+    compact_targets = ("productos_mix", "productos_pv", "productos_cv")
     serializable = dict(payload)
-    serializable["productos_mix"] = placeholder
+    replacements: Dict[str, str] = {}
+    for key in compact_targets:
+        placeholder, array_json = compact_array(key, payload.get(key, []))
+        serializable[key] = placeholder
+        replacements[f'"{placeholder}"'] = array_json
+
     text = json.dumps(serializable, ensure_ascii=False, indent=2)
-    return text.replace(f'"{placeholder}"', mix_json)
+    for token, replacement in replacements.items():
+        text = text.replace(token, replacement)
+    return text
 
 
 def main() -> None:
