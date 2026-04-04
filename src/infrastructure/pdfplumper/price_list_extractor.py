@@ -7,9 +7,10 @@ from __future__ import annotations
 import re
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import Dict, List
+from typing import List
 
 import pdfplumber
+from src.entities.producto_pv import ProductoPV
 
 SECTION_RE = re.compile(r"^(MARRON|BLANCA)\s+(SIN MANIJA|CON MANIJA)\b")
 ROW_RE = re.compile(r"^(\d+)\s+(\d+)\s+(\d+)\s+\$([\d.,]+)")
@@ -27,8 +28,8 @@ def code_from_dimensions(ancho: str, fuelle: str, largo: str) -> str:
     return f"{int(ancho):02d}{int(fuelle):02d}{int(largo):02d}"
 
 
-def extract_pv_entries(pdf_path: Path) -> List[Dict[str, object]]:
-    entries: List[Dict[str, object]] = []
+def extract_pv_entries(pdf_path: Path) -> List[ProductoPV]:
+    entries: List[ProductoPV] = []
     current_color = None
     current_tipo = None
 
@@ -50,17 +51,17 @@ def extract_pv_entries(pdf_path: Path) -> List[Dict[str, object]]:
 
                 ancho, fuelle, largo, pv_raw = row_match.groups()
                 entries.append(
-                    {
-                        "codigo": code_from_dimensions(ancho, fuelle, largo),
-                        "color": current_color,
-                        "tipo_bolsa": current_tipo,
-                        "pv": float(parse_decimal_es(pv_raw)),
-                    }
+                    ProductoPV(
+                        codigo=code_from_dimensions(ancho, fuelle, largo),
+                        color=current_color,
+                        tipo_bolsa=current_tipo,
+                        pv=float(parse_decimal_es(pv_raw)),
+                    )
                 )
 
     return entries
 
 
 class PdfPlumberPriceExtractor:
-    def extract_pv_entries(self, pdf_path: Path) -> List[Dict[str, object]]:
+    def extract_pv_entries(self, pdf_path: Path) -> List[ProductoPV]:
         return extract_pv_entries(pdf_path)

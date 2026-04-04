@@ -4,9 +4,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from src.entities.producto_pv import ProductoPV
 from src.infrastructure.json.scenario_json_repository import JsonScenarioRepository
 from src.infrastructure.pdfplumper.price_list_extractor import PdfPlumberPriceExtractor
-from src.use_cases.generate_base_scenario import execute
+from src.use_cases.generate_base_scenario import generate_base_scenario
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PDF_PATH = REPO_ROOT / "data" / "ABRIL 2026 MADYPACK.pdf"
@@ -19,8 +20,8 @@ EXPECTED_MISSING_KEYS = {
 }
 
 
-def key_of(item: dict) -> tuple[str, str, str]:
-    return (str(item["codigo"]), str(item["color"]), str(item["tipo_bolsa"]))
+def key_of(item: ProductoPV) -> tuple[str, str, str]:
+    return (item.codigo, item.color, item.tipo_bolsa)
 
 
 class GenerateBaseScenarioIntegrationTest(unittest.TestCase):
@@ -28,16 +29,16 @@ class GenerateBaseScenarioIntegrationTest(unittest.TestCase):
         extractor = PdfPlumberPriceExtractor()
         repo = JsonScenarioRepository()
         extracted = extractor.extract_pv_entries(PDF_PATH)
-        extracted_map = {key_of(item): item["pv"] for item in extracted}
+        extracted_map = {key_of(item): item.pv for item in extracted}
 
         initial_productos_pv = []
-        for key, pv in extracted_map.items():
+        for key, _pv in extracted_map.items():
             initial_productos_pv.append(
-                {"codigo": key[0], "color": key[1], "tipo_bolsa": key[2], "pv": None}
+                ProductoPV(codigo=key[0], color=key[1], tipo_bolsa=key[2], pv=None)
             )
         for codigo, color, tipo in EXPECTED_MISSING_KEYS:
             initial_productos_pv.append(
-                {"codigo": codigo, "color": color, "tipo_bolsa": tipo, "pv": None}
+                ProductoPV(codigo=codigo, color=color, tipo_bolsa=tipo, pv=None)
             )
 
         initial_payload = {
@@ -52,10 +53,12 @@ class GenerateBaseScenarioIntegrationTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             output_path = Path(tmp_dir) / "escenario_base.json"
             repo.save_payload(output_path, initial_payload)
-            payload = execute(PDF_PATH, output_path, extractor=extractor, repository=repo)
+            payload = generate_base_scenario(
+                PDF_PATH, output_path, extractor=extractor, repository=repo
+            )
 
         productos_pv = payload["productos_pv"]
-        null_keys = {key_of(item) for item in productos_pv if item.get("pv") is None}
+        null_keys = {key_of(item) for item in productos_pv if item.pv is None}
         self.assertEqual(EXPECTED_MISSING_KEYS, null_keys)
 
     def test_extractor_expected_row_count(self) -> None:

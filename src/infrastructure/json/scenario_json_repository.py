@@ -6,10 +6,13 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Dict, Tuple
+from typing import Dict, List, Tuple, cast
+
+from src.entities.producto_pv import ProductoPV
+from src.use_cases.ports import ScenarioPayload
 
 
-def default_payload() -> Dict[str, object]:
+def default_payload() -> ScenarioPayload:
     return {
         "metadata": {"version": 1, "descripcion": "Extraido de ABRIL 2026 MADYPACK.pdf"},
         "moneda": "ARS",
@@ -20,14 +23,43 @@ def default_payload() -> Dict[str, object]:
     }
 
 
-def load_payload(output_path: Path) -> Dict[str, object]:
+def normalize_loaded_payload(raw_payload: Dict[str, object]) -> ScenarioPayload:
+    productos_pv_raw = raw_payload.get("productos_pv", [])
+    productos_pv = []
+    if isinstance(productos_pv_raw, list):
+        productos_pv = [
+            ProductoPV.from_raw(item)
+            for item in productos_pv_raw
+            if isinstance(item, dict)
+        ]
+
+    return {
+        "metadata": cast(Dict[str, object], raw_payload.get("metadata", {})),
+        "moneda": raw_payload.get("moneda"),
+        "costo_fijo": cast(Dict[str, object], raw_payload.get("costo_fijo", {})),
+        "productos_mix": cast(List[Dict[str, object]], raw_payload.get("productos_mix", [])),
+        "productos_pv": productos_pv,
+        "productos_cv": cast(List[Dict[str, object]], raw_payload.get("productos_cv", [])),
+    }
+
+
+def load_payload(output_path: Path) -> ScenarioPayload:
     if output_path.exists():
         with output_path.open("r", encoding="utf-8") as f:
-            return json.load(f)
+            raw_payload = cast(Dict[str, object], json.load(f))
+            return normalize_loaded_payload(raw_payload)
     return default_payload()
 
 
-def dump_payload_compact_arrays(payload: Dict[str, object]) -> str:
+def to_serializable_payload(payload: ScenarioPayload) -> Dict[str, object]:
+    serializable = dict(payload)
+    serializable["productos_pv"] = [item.to_raw() for item in payload["productos_pv"]]
+    return serializable
+
+
+def dump_payload_compact_arrays(payload: ScenarioPayload) -> str:
+    serializable_payload = to_serializable_payload(payload)
+
     def compact_array(array_key: str, items: object) -> Tuple[str, str]:
         lines = []
         for item in items if isinstance(items, list) else []:
@@ -38,10 +70,10 @@ def dump_payload_compact_arrays(payload: Dict[str, object]) -> str:
         return placeholder, array_json
 
     compact_targets = ("productos_mix", "productos_pv", "productos_cv")
-    serializable = dict(payload)
+    serializable = dict(serializable_payload)
     replacements: Dict[str, str] = {}
     for key in compact_targets:
-        placeholder, array_json = compact_array(key, payload.get(key, []))
+        placeholder, array_json = compact_array(key, serializable_payload.get(key, []))
         serializable[key] = placeholder
         replacements[f'"{placeholder}"'] = array_json
 
@@ -51,7 +83,7 @@ def dump_payload_compact_arrays(payload: Dict[str, object]) -> str:
     return text
 
 
-def save_payload(output_path: Path, payload: Dict[str, object]) -> None:
+def save_payload(output_path: Path, payload: ScenarioPayload) -> None:
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with output_path.open("w", encoding="utf-8") as f:
         f.write(dump_payload_compact_arrays(payload))
@@ -59,8 +91,8 @@ def save_payload(output_path: Path, payload: Dict[str, object]) -> None:
 
 
 class JsonScenarioRepository:
-    def load_payload(self, output_path: Path) -> Dict[str, object]:
+    def load_payload(self, output_path: Path) -> ScenarioPayload:
         return load_payload(output_path)
 
-    def save_payload(self, output_path: Path, payload: Dict[str, object]) -> None:
+    def save_payload(self, output_path: Path, payload: ScenarioPayload) -> None:
         save_payload(output_path, payload)
